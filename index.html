@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeadLink — Silent Failure Expiry Watchdog</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <div class="max-w-4xl mx-auto px-4 py-10">
+    <!-- Header -->
+    <header class="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/15 text-rose-400 text-xs font-semibold mb-3 border border-rose-500/30">
+          ● Zero-Setup Expiry Watchdog
+        </div>
+        <h1 class="text-3xl sm:text-4xl font-bold tracking-tight text-white">DeadLink</h1>
+        <p class="text-slate-400 mt-1 text-sm sm:text-base">
+          Spot hidden financial traps, notice windows, and auto-renewal deadlines before you lose money.
+        </p>
+      </div>
+    </header>
+
+    <!-- Main Card -->
+    <main class="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl">
+      <!-- Demo Presets -->
+      <div class="mb-5">
+        <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Try a one-click demo:</p>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="loadPreset('hostel')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+            Hostel & Deposit Agreement
+          </button>
+          <button onclick="loadPreset('trial')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+            Software Free Trial & Auto-Renewal
+          </button>
+          <button onclick="loadPreset('warranty')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-medium text-slate-200 border border-slate-700 transition">
+            Electronics Warranty Claim Window
+          </button>
+        </div>
+      </div>
+
+      <!-- Input Area -->
+      <div class="mb-4">
+        <div class="flex items-center justify-between mb-2">
+          <label for="docInput" class="text-sm font-medium text-slate-300">Paste agreement, email, or terms text</label>
+          <label class="cursor-pointer text-xs text-rose-400 hover:text-rose-300 font-medium">
+            Upload .txt / .md
+            <input type="file" id="fileInput" accept=".txt,.md" class="hidden" onchange="handleFile(event)" />
+          </label>
+        </div>
+        <textarea id="docInput" rows="7" placeholder="Paste fine print here, or click a demo preset above..."
+          class="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-rose-500 focus:outline-none p-4 text-sm text-slate-200 placeholder-slate-500"></textarea>
+      </div>
+
+      <button onclick="scanDocument()" class="w-full py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-sm transition shadow-lg shadow-rose-900/30">
+        Scan for Traps &amp; Deadlines
+      </button>
+
+      <!-- Results -->
+      <section id="results" class="hidden mt-8 pt-6 border-t border-slate-800 space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-white">Detected Risk &amp; Deadline</h2>
+            <p id="riskSummary" class="text-sm text-slate-400"></p>
+          </div>
+          <span id="riskBadge" class="px-3 py-1 rounded-full text-xs font-bold"></span>
+        </div>
+
+        <div id="trapList" class="space-y-3"></div>
+
+        <!-- Action Buttons -->
+        <div class="grid sm:grid-cols-2 gap-3 pt-2">
+          <button onclick="downloadICS()" class="py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm transition">
+            Download 7-Day-Early Reminder (.ics)
+          </button>
+          <button onclick="copyDraft()" id="copyBtn" class="py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm border border-slate-700 transition">
+            Copy Cancellation / Notice Draft
+          </button>
+        </div>
+
+        <!-- Draft Email Preview -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-4">
+          <p class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Ready-to-Send Notice Draft</p>
+          <pre id="draftPreview" class="whitespace-pre-wrap text-xs sm:text-sm text-slate-300 font-mono"></pre>
+        </div>
+      </section>
+    </main>
+
+    <footer class="text-center text-xs text-slate-500 mt-8">
+      DeadLink runs 100% in your browser. No logins, no tracking, no stored documents.
+    </footer>
+  </div>
+
+  <script>
+    const PRESETS = {
+      hostel: `RESIDENT HOSTEL AGREEMENT\nSecurity Deposit: ₹15,000 (refundable).\nNotice Period: Resident must submit a written vacating notice at least 30 days prior to the end of the term. Deadline to notify: April 1, 2027. Failure to provide timely written notice will result in automatic forfeiture of the full security deposit.\nLate Fee: ₹500 per day after the 5th of each month.`,
+      trial: `PRO SUITE SUBSCRIPTION TERMS\nYour 14-day free trial begins today and automatically converts into an annual paid plan of ₹4,999/year on January 3, 2027.\nTo avoid being charged, you must cancel at least 48 hours before the trial ends (no later than January 1, 2027). Annual renewals are strictly non-refundable.`,
+      warranty: `STANDARD ELECTRONICS WARRANTY\nProduct: Wireless Studio Headphones.\nManufacturer warranty expires on June 15, 2027. All defect claims and proof-of-purchase invoices must be submitted online prior to expiration. Claims submitted after this cutoff will be automatically declined.`
+    };
+
+    let currentTrap = null;
+
+    function loadPreset(key) {
+      document.getElementById('docInput').value = PRESETS[key];
+      scanDocument();
+    }
+
+    function handleFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        document.getElementById('docInput').value = e.target.result;
+      };
+      reader.readAsText(file);
+    }
+
+    function parseDeadlineDate(text) {
+      const match = text.match(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}/i);
+      if (match) {
+        const parsed = new Date(match[0]);
+        if (!isNaN(parsed.getTime())) return parsed;
+      }
+      const fallback = new Date();
+      fallback.setDate(fallback.getDate() + 14);
+      return fallback;
+    }
+
+    function scanDocument() {
+      const text = document.getElementById('docInput').value.trim();
+      if (!text) return alert('Paste some text or select a demo preset first.');
+
+      const traps = [];
+      const lines = text.split(/\n+|\.\s+/).map(l => l.trim()).filter(Boolean);
+      const keywords = /forfeit|auto|non-refundable|cancel|notice|deadline|expires|expire|fee|charge|penalty|prior to|no later than/i;
+
+      lines.forEach(line => {
+        if (keywords.test(line)) {
+          const isHigh = /forfeit|non-refundable|auto|charge|penalty/i.test(line);
+          traps.push({
+            text: line.endsWith('.') ? line : line + '.',
+            severity: isHigh ? 'HIGH' : 'MEDIUM'
+          });
+        }
+      });
+
+      const deadlineDate = parseDeadlineDate(text);
+      const dateStr = deadlineDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' });
+      const amountMatch = text.match(/(₹\s?[\d,]+|\$\s?[\d,]+)/);
+      const amount = amountMatch ? amountMatch[0] : 'potential fee/loss';
+
+      const highCount = traps.filter(t => t.severity === 'HIGH').length;
+      const riskLevel = highCount > 0 ? 'HIGH RISK' : 'MEDIUM RISK';
+
+      currentTrap = {
+        date: deadlineDate,
+        dateStr,
+        amount,
+        summary: `Found ${traps.length} deadline/clause alert(s) affecting ${amount}.`
+      };
+
+      const badge = document.getElementById('riskBadge');
+      badge.textContent = riskLevel;
+      badge.className = highCount > 0
+        ? 'px-3 py-1 rounded-full text-xs font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30'
+        : 'px-3 py-1 rounded-full text-xs font-bold bg-amber-500/20 text-amber-400 border border-amber-500/30';
+
+      document.getElementById('riskSummary').textContent = `${currentTrap.summary} Key cutoff: ${dateStr}.`;
+
+      const list = document.getElementById('trapList');
+      list.innerHTML = '';
+      (traps.length ? traps : [{ text: 'No high-risk keywords detected—still verify any dates manually.', severity: 'MEDIUM' }]).forEach(t => {
+        const div = document.createElement('div');
+        div.className = 'p-3.5 rounded-xl bg-slate-950 border border-slate-800 flex items-start gap-3';
+        div.innerHTML = `
+          <span class="mt-0.5 px-2 py-0.5 rounded text-[10px] font-bold ${t.severity === 'HIGH' ? 'bg-rose-500/20 text-rose-400' : 'bg-amber-500/20 text-amber-400'}">${t.severity}</span>
+          <p class="text-sm text-slate-200">${t.text}</p>
+        `;
+        list.appendChild(div);
+      });
+
+      const draft = `Subject: Formal Notice / Cancellation Request (Deadline: ${dateStr})\n\nHello,\n\nPlease treat this email as my official written notice regarding my agreement/subscription, submitted ahead of the ${dateStr} deadline to avoid any unintended charges or forfeiture (${amount}).\n\nKindly reply with a written confirmation that this request has been recorded and processed.\n\nThank you,\n[Your Name]`;
+      document.getElementById('draftPreview').textContent = draft;
+      document.getElementById('results').classList.remove('hidden');
+    }
+
+    function downloadICS() {
+      if (!currentTrap) return;
+      const remind = new Date(currentTrap.date);
+      remind.setDate(remind.getDate() - 7);
+      const pad = (n) => String(n).padStart(2, '0');
+      const fmt = (d) => `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T090000Z`;
+
+      const ics = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//DeadLink//Expiry Watchdog//EN',
+        'BEGIN:VEVENT',
+        `UID:${Date.now()}@deadlink.local`,
+        `DTSTAMP:${fmt(new Date())}`,
+        `DTSTART:${fmt(remind)}`,
+        `SUMMARY:DeadLink Alert — Action due before ${currentTrap.dateStr}`,
+        `DESCRIPTION:7-day early reminder to act before deadline (${currentTrap.dateStr}) to protect ${currentTrap.amount}.`,
+        'END:VEVENT',
+        'END:VCALENDAR'
+      ].join('\r\n');
+
+      const blob = new Blob([ics], { type: 'text/calendar' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'deadlink-reminder.ics';
+      a.click();
+    }
+
+    function copyDraft() {
+      const text = document.getElementById('draftPreview').textContent;
+      navigator.clipboard.writeText(text).then(() => {
+        const btn = document.getElementById('copyBtn');
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy Cancellation / Notice Draft'; }, 1800);
+      });
+    }
+  </script>
+</body>
+</html>
